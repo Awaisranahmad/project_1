@@ -74,11 +74,16 @@
         <section id="bmi" class="bmi-section">
             <h2>Check Your BMI</h2>
             <div class="bmi-box">
-                <label for="weight-input">Weight (kg)</label>
-                <input id="weight-input" type="number" min="1" max="500" step="0.1" inputmode="decimal" placeholder="Weight (kg)">
-                <label for="height-input">Height (cm)</label>
-                <input id="height-input" type="number" min="50" max="250" step="0.1" inputmode="decimal" placeholder="Height (cm)">
-                <button id="calculate-btn" class="btn-main" type="button">Calculate Now</button>
+                <!-- novalidate: js/script.js does the validation, so its
+                     error messages are shown instead of browser bubbles.
+                     A real form means Enter in either input calculates. -->
+                <form id="bmi-form" novalidate>
+                    <label for="weight-input">Weight (kg)</label>
+                    <input id="weight-input" type="number" min="1" max="500" step="0.1" inputmode="decimal" placeholder="Weight (kg)">
+                    <label for="height-input">Height (cm)</label>
+                    <input id="height-input" type="number" min="50" max="250" step="0.1" inputmode="decimal" placeholder="Height (cm)">
+                    <button id="calculate-btn" class="btn-main" type="submit">Calculate Now</button>
+                </form>
                 <p class="result" aria-live="polite">Your BMI: --</p>
             </div>
         </section>
