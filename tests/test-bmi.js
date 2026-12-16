@@ -1,6 +1,7 @@
 // Behaviour tests for js/script.js (BMI calculator) — no browser, no deps.
 // Runs the real script in a vm context against a tiny DOM stub, then
-// simulates the Calculate button click and checks the result text.
+// simulates the form submit (Calculate button or Enter key) and checks
+// the result text.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,7 +15,7 @@ function runScript(weightValue, heightValue) {
         '#weight-input': { value: weightValue },
         '#height-input': { value: heightValue },
         '.result': { textContent: '', style: {} },
-        '#calculate-btn': {
+        '#bmi-form': {
             addEventListener: (event, fn) => { listeners[event] = fn; },
         },
     };
@@ -28,31 +29,52 @@ function runScript(weightValue, heightValue) {
     );
     vm.runInContext(src, sandbox);
     assert.equal(
-        typeof listeners.click, 'function',
-        'script must wire a click handler on #calculate-btn'
+        typeof listeners.submit, 'function',
+        'script must wire a submit handler on #bmi-form'
     );
-    listeners.click();
+    let prevented = false;
+    listeners.submit({ preventDefault: () => { prevented = true; } });
+    assert.equal(
+        prevented, true,
+        'submit handler must preventDefault so the page never reloads'
+    );
     return elements['.result'];
 }
 
-test('70 kg / 175 cm -> BMI 22.86 (Normal weight)', () => {
+test('70 kg / 175 cm -> BMI 22.86 (Normal weight) + healthy range', () => {
     const result = runScript('70', '175');
-    assert.equal(result.textContent, 'Your BMI: 22.86 (Normal weight)');
+    assert.equal(
+        result.textContent,
+        'Your BMI: 22.86 (Normal weight). ' +
+        'Healthy weight for your height: 56.7–76.3 kg.'
+    );
 });
 
-test('90 kg / 170 cm -> BMI 31.14 (Obese)', () => {
+test('90 kg / 170 cm -> BMI 31.14 (Obese) + healthy range', () => {
     const result = runScript('90', '170');
-    assert.equal(result.textContent, 'Your BMI: 31.14 (Obese)');
+    assert.equal(
+        result.textContent,
+        'Your BMI: 31.14 (Obese). ' +
+        'Healthy weight for your height: 53.5–72.0 kg.'
+    );
 });
 
-test('50 kg / 180 cm -> BMI 15.43 (Underweight)', () => {
+test('50 kg / 180 cm -> BMI 15.43 (Underweight) + healthy range', () => {
     const result = runScript('50', '180');
-    assert.equal(result.textContent, 'Your BMI: 15.43 (Underweight)');
+    assert.equal(
+        result.textContent,
+        'Your BMI: 15.43 (Underweight). ' +
+        'Healthy weight for your height: 59.9–80.7 kg.'
+    );
 });
 
 test('80 kg / 180 cm -> BMI 24.69 (Normal weight, just under 25)', () => {
     const result = runScript('80', '180');
-    assert.equal(result.textContent, 'Your BMI: 24.69 (Normal weight)');
+    assert.equal(
+        result.textContent,
+        'Your BMI: 24.69 (Normal weight). ' +
+        'Healthy weight for your height: 59.9–80.7 kg.'
+    );
 });
 
 test('empty inputs -> clear error, not a number', () => {
@@ -79,12 +101,23 @@ test('negative weight -> range error, never a negative BMI', () => {
     assert.equal(result.style.color, 'red');
 });
 
+test('weight below 1 kg -> range error (0.5 kg used to slip through)', () => {
+    const result = runScript('0.5', '175');
+    assert.equal(result.textContent, 'Weight must be between 1 and 500 kg.');
+    assert.equal(result.style.color, 'red');
+});
+
 test('weight above 500 kg -> range error', () => {
     const result = runScript('600', '175');
     assert.equal(result.textContent, 'Weight must be between 1 and 500 kg.');
 });
 
-test('page markup: unique ids, labelled inputs, no inline onclick', () => {
+test('boundary values 1 kg / 50 cm and 500 kg / 250 cm are accepted', () => {
+    assert.match(runScript('1', '50').textContent, /^Your BMI: 4\.00 /);
+    assert.match(runScript('500', '250').textContent, /^Your BMI: 80\.00 /);
+});
+
+test('page markup: unique ids, labelled inputs, form, no inline onclick', () => {
     const html = fs.readFileSync(
         path.join(__dirname, '..', 'index.html'), 'utf8'
     );
@@ -98,6 +131,10 @@ test('page markup: unique ids, labelled inputs, no inline onclick', () => {
     assert.match(html, /<label for="height-input">/);
     assert.match(html, /aria-live="polite"/);
     assert.doesNotMatch(html, /onclick=/, 'no inline onclick handlers');
+    // A real form (Enter key calculates); novalidate keeps the script's
+    // own error messages in charge instead of browser bubbles.
+    assert.match(html, /<form id="bmi-form" novalidate>/);
+    assert.match(html, /<button id="calculate-btn" class="btn-main" type="submit">/);
     // Script loads after the page content, not before it.
     assert.ok(
         html.indexOf('<script src="js/script.js">') > html.indexOf('</main>'),
